@@ -7,7 +7,6 @@ import { PhoneVerification } from '@/auth/entities/phone-verification.entity.js'
 import { SessionGuard } from '@/sessions/guards/session.guard.js';
 import { SessionModule } from '@/sessions/session.module.js';
 import { UsersModule } from '@/users/users.module.js';
-
 @Module({
   imports: [
     TypeOrmModule.forFeature([PhoneVerification]),

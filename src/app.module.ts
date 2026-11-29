@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from '@/auth/auth.module.js';
 import { AppExceptionFilter } from '@/filters/app-exception.filter.js';
+import { TestModule } from '@/test/test.module.js';
 import { UsersModule } from '@/users/users.module.js';
 
 import appConfig from './config/app.config.js';
@@ -26,6 +27,7 @@ const {
     TypeOrmModule.forRoot(dataSourceOptions),
     UsersModule,
     AuthModule,
+    TestModule,
   ],
   providers: [
     {

@@ -1,0 +1,24 @@
+services:
+  backend:
+    build: .
+    restart: unless-stopped
+    ports:
+    - "${PORT}:3000"
+    env_file:
+    - .env
+    environment:
+      POSTGRES_HOST: database
+
+  database:
+    image: postgres:18
+    ports: 
+      - "127.0.0.1:5433:5432"
+    environment: 
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db-vol:/var/lib/postgresql
+volumes:
+  db-vol:
+    external: true
