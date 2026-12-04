@@ -13,7 +13,7 @@ FROM node:24-alpine
 WORKDIR /messenger-backend
 
 COPY package.json package-lock.json ./
-# Устанавливаем только production-зависимости
+# Устанавливаем только зависимости
 RUN npm ci
 
 # Копируем только скомпилированный код (укажите вашу папку сборки, например dist или build)
