@@ -10,7 +10,7 @@ jobs:
               POSTGRES_USER: messenger_test_user
               POSTGRES_PASSWORD: test_paswd
               POSTGRES_DB: messenger_test
-        port:
+        ports:
           - 5432:5432
         options: >-
           --health-cmd pg_isready
