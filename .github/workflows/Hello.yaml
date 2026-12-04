@@ -1,0 +1,8 @@
+name: Hello
+run-name: ${{ github.actor }} is learning GitHub Actions
+on: [push]
+jobs:
+  check-bats-version:
+    runs-on: ubuntu-latest
+    steps:
+        - run: echo Hello from Github Actions
