@@ -1,4 +1,5 @@
 name: ci actions
+run-name: test lint
 on: [push]
 jobs:
   ci:
