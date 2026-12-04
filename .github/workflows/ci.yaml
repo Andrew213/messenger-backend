@@ -10,11 +10,19 @@ jobs:
               POSTGRES_USER: messenger_test_user
               POSTGRES_PASSWORD: test_paswd
               POSTGRES_DB: messenger_test
+        port:
+          - 5432:5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+
+    env:
+        POSTGRES_HOST: localhost
+        POSTGRES_USER: messenger_test_user
+        POSTGRES_PASSWORD: test_paswd
+        POSTGRES_DB: messenger_test
 
     steps:
       - uses: actions/checkout@v6
@@ -28,7 +36,7 @@ jobs:
       - name: build
         run: npm run build
       - name: migrations
-        run: npm run mig:test:up
+        run: npm run typeorm -- migration:run -d src/database/ormconfig.ts
       - name: tests
         run: npm run test
 
