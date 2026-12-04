@@ -9,12 +9,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-
+      - name: install deps
+        run: npm ci
       - name: Lint
         run: npm run lint
-      - name: Install and build
-      
-        run: |
-                  npm ci
-                  npm run build
+      - name: build
+        run: npm run build
       
