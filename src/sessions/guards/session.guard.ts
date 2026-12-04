@@ -14,7 +14,6 @@ export class SessionGuard implements CanActivate {
   constructor(private readonly sessionService: SessionService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const httpRequest = context.switchToHttp().getRequest<Request>();
-    console.log({ httpRequest });
     const token = httpRequest.cookies['token'];
     if (token) {
       const tokenHash = createHash('sha256').update(token).digest('hex');
