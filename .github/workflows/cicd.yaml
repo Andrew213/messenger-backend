@@ -80,45 +80,26 @@ jobs:
                 context: .
                 push: true
                 tags: ghcr.io/andrew213/messenger-backend:${{ github.sha }}
+    deploy: 
+        runs-on: ubuntu-latest
+        needs: build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        steps:
+            - uses: actions/checkout@v6
+            - name: Setup ssh key
+              env: 
+                SSH_PRIVATE_KEY: ${{secrets.VM_KEY}}
+              run: |
+                mkdir -p ~/.ssh
+                chmod 700 ~/.ssh
+                printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+                chmod 600 ~/.ssh/deploy_key
+            - name: Add server to known_hosts
+              env:
+                VM_KNOWN_HOST: ${{vars.VM_KNOWN_HOST}}
+              run: |
+                printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+                chmod 600 ~/.ssh/known_hosts
+            - name: Copy compose
+              run: scp  -i ~/.ssh/deploy_key ./compose.yaml ${{secrets.VM_USER}}@${{secrets.VM_HOST}}:/home/projects/messenger/compose.yaml
 
-    # ci:
-    #     runs-on: ubuntu-latest
-    #     services:
-    #         postgres:
-    #             image: postgres:18
-    #             env:
-    #                 POSTGRES_USER: messenger_test_user
-    #                 POSTGRES_PASSWORD: test_paswd
-    #                 POSTGRES_DB: messenger_test
-    #             ports:
-    #                 - 5432:5432
-    #             options: >-
-    #                 --health-cmd pg_isready
-    #                 --health-interval 10s
-    #                 --health-timeout 5s
-    #                 --health-retries 5
-
-    #     env:
-    #         POSTGRES_HOST: localhost
-    #         POSTGRES_USER: messenger_test_user
-    #         POSTGRES_PASSWORD: test_paswd
-    #         POSTGRES_DB: messenger_test
-
-    #     steps:
-    #         - uses: actions/checkout@v6
-    #         - uses: actions/setup-node@v4
-    #           with:
-    #               node-version: "24"
-    #         - name: install deps
-    #           run: npm ci
-    #         - name: Lint
-    #           run: npm run lint
-    #         - name: build
-    #           run: npm run build
-    #         - name: migrations
-    #           run: npm run typeorm -- migration:run -d src/database/ormconfig.ts
-    # build:
-    #     needs: ci
-    #     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    #     runs-on: ubuntu-latest
-    #     steps: в
