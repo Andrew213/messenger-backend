@@ -34,7 +34,7 @@ jobs:
               with:
                   node-version: "24"
             - name: install deps
-              run: npm ci --omit=dev
+              run: npm ci 
             - name: Lint
               run: npm run lint
             - name: build
