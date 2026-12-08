@@ -22,6 +22,7 @@
     "mig:test:up": "dotenv run -f .env.test.local --override -- npm run typeorm -- migration:run -d src/database/ormconfig.ts",
     "mig:up": "npm run typeorm -- migration:run -d src/database/ormconfig.ts",
     "mig:down": "npm run typeorm -- migration:revert -d src/database/ormconfig.ts",
+    "mig:deploy:up": "typeorm migration:run -d dist/database/ormconfig.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",

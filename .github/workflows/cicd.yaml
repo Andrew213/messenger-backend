@@ -108,8 +108,22 @@ jobs:
               env:
                 VM_KNOWN_HOST: ${{vars.VM_KNOWN_HOST}}
               run: |
-                printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+                printf '%s\n' "$VM_KNOWN_HOST" > ~/.ssh/known_hosts
                 chmod 600 ~/.ssh/known_hosts
             - name: Copy compose
               run: scp  -i ~/.ssh/deploy_key ./compose.yaml ${{secrets.VM_USER}}@${{secrets.VM_HOST}}:/home/projects/messenger/compose.yaml
+            - name: Start database on VM
+              run: |
+                ssh -i ~/.ssh/deploy_key \
+                  ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+                  "cd /home/projects/messenger && docker compose up -d database"
+            - name: Run migrations on VM
+              env: 
+                IMAGE_TAG: ${{ github.sha }}
+              run: |
+                   ssh -i ~/.ssh/deploy_key \
+                    ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+                    "cd /home/projects/messenger && IMAGE_TAG=$IMAGE_TAG docker compose run --rm --no-deps backend npm run mig:deploy:up"
+
+            
 

@@ -3,7 +3,7 @@ services:
     image: ghcr.io/andrew213/messenger-backend:${IMAGE_TAG}
     restart: unless-stopped
     ports:
-    - "${PORT}:3000"
+    - "${HOST_PORT}:3000"
     env_file:
     - .env
     depends_on:
