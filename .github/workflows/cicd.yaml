@@ -94,16 +94,6 @@ jobs:
                 chmod 700 ~/.ssh
                 printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
                 chmod 600 ~/.ssh/deploy_key
-            - name: Verify SSH host entry
-              env:
-                VM_HOST: ${{ secrets.VM_HOST }}
-              run: |
-                if ssh-keygen -F "$VM_HOST" -f ~/.ssh/known_hosts > /dev/null; then
-                  echo "Host entry found"
-                else
-                  echo "Host entry NOT found"
-                  exit 1
-                fi
             - name: Add server to known_hosts
               env:
                 VM_KNOWN_HOST: ${{vars.VM_KNOWN_HOST}}
