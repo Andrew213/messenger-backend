@@ -1,5 +1,5 @@
 name: ci actions
-run-name: ci-cd
+run-name: CI -> Build -> Deploy
 on:
     push:
     pull_request:
