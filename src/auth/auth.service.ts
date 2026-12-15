@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { DataSource, DeepPartial, Repository } from 'typeorm';
 
 import { SubmitCallResponseDto } from '@/auth/dto/submit-call.dto.js';
@@ -36,8 +36,70 @@ export class AuthService {
     private readonly sessionService: SessionService,
   ) {}
 
+  async sendSmsCode(
+    phoneNumber: string,
+  ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
+    const phone = phoneNumber.replace(/^\+/, '');
+
+    const code = randomInt(0, 10000).toString().padStart(4, '0');
+
+    const response = await fetch('https://sms.ru/sms/send', {
+      method: 'POST',
+      body: new URLSearchParams({
+        api_id: smsru.apikey ?? '',
+        to: phone,
+        msg: `Ваш код для входа: ${code}`,
+        json: '1',
+        ttl: '2',
+      }),
+    });
+
+    if (!response.ok) {
+      throw new ServiceUnavailableException();
+    }
+
+    const result = (await response.json()) as {
+      status: string;
+      sms: Record<string, { status: string }>;
+    };
+
+    console.dir(result, { depth: null });
+
+    if (result.status !== 'OK' || result.sms?.[phone]?.status !== 'OK') {
+      throw new ServiceUnavailableException();
+    }
+
+    const otpHash = createHmac('sha256', smsru.otpSecret)
+      .update(`${phoneNumber}:${code}`)
+      .digest('hex');
+
+    const expiresAt = new Date(Date.now() + 2 * 30 * 1000);
+
+    const newValues: DeepPartial<PhoneVerification> = {
+      phoneNumber,
+      failedAttempts: 0,
+      blockedUntil: null,
+      otpHash,
+      resendAvailableAt: expiresAt,
+      expiresAt,
+      consumedAt: null,
+    };
+
+    await this.PhoneVerificationRepository.upsert(newValues, ['phoneNumber']);
+
+    return {
+      success: true,
+      data: {
+        blockedUntil: null,
+        expiresAt,
+        failedAttempts: 0,
+        resendAvailableAt: expiresAt,
+      },
+    };
+  }
   async sendCall(
     phoneNumber: string,
+    ip: string,
   ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
     const numberExist = await this.PhoneVerificationRepository.findOne({
       where: { phoneNumber },
@@ -73,7 +135,7 @@ export class AuthService {
     let responseParsed: SmsruCallResponse;
     try {
       const response = await fetch(
-        `https://sms.ru/code/call?phone=${phoneNumber}&api_id=${smsru.apikey}`,
+        `https://sms.ru/code/call?phone=${phoneNumber}&api_id=${smsru.apikey}&ip=${ip}`,
       );
 
       if (!response.ok) {

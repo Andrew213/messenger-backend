@@ -3,6 +3,7 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Ip,
   Logger,
   Post,
   Req,
@@ -31,10 +32,11 @@ export class AuthController {
   @Post('/call')
   submitCall(
     @Body('phoneNumber', PhoneNumberPipe) dto: string,
+    @Ip() ip: string,
   ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
     this.logger.debug('POST call ', dto);
 
-    return this.AuthService.sendCall(dto);
+    return this.AuthService.sendCall(dto, ip);
   }
 
   @Post('/code')
