@@ -33,10 +33,17 @@ export class AuthController {
   submitCall(
     @Body('phoneNumber', PhoneNumberPipe) dto: string,
     @Ip() ip: string,
+    @Req() req: Request,
   ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
     this.logger.debug('POST call ', dto);
+    console.log({
+      ip,
+      ips: req.ips,
+      remoteAddress: req.socket.remoteAddress,
+      forwardedFor: req.headers['x-forwarded-for'],
+    });
 
-    return this.AuthService.sendCall(dto, ip);
+    return this.AuthService.sendCall(dto);
   }
 
   @Post('/code')

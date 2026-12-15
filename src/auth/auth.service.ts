@@ -99,7 +99,6 @@ export class AuthService {
   }
   async sendCall(
     phoneNumber: string,
-    ip: string,
   ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
     const numberExist = await this.PhoneVerificationRepository.findOne({
       where: { phoneNumber },
@@ -135,7 +134,7 @@ export class AuthService {
     let responseParsed: SmsruCallResponse;
     try {
       const response = await fetch(
-        `https://sms.ru/code/call?phone=${phoneNumber}&api_id=${smsru.apikey}&ip=${ip}`,
+        `https://sms.ru/code/call?phone=${phoneNumber}&api_id=${smsru.apikey}`,
       );
 
       if (!response.ok) {
