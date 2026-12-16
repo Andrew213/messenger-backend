@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Ip,
@@ -10,15 +11,19 @@ import {
   Res,
   UnauthorizedException,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { NoFilesInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 
 import { AuthService } from '@/auth/auth.service.js';
+import { SmsRuWebhookDto } from '@/auth/dto/sms-ru-webhook.dto.js';
 import { SubmitCallResponseDto } from '@/auth/dto/submit-call.dto.js';
 import { SubmitCodeDto } from '@/auth/dto/submit-code.dto.js';
 // import { SubmitCodeDto } from '@/auth/dto/submit-code.dto.js';
 import { PhoneNumberPipe } from '@/auth/pipes/phone-number.pipe.js';
+import { SmsRuService } from '@/auth/sms-ru.service.js';
 import { SessionGuard } from '@/sessions/guards/session.guard.js';
 import { AppSuccessResponse } from '@/types/app-response.types.js';
 
@@ -27,6 +32,7 @@ export class AuthController {
   constructor(
     private readonly AuthService: AuthService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly SmsRuService: SmsRuService,
   ) {}
   private readonly logger = new Logger(AuthService.name);
   @Post('/call')
@@ -44,6 +50,48 @@ export class AuthController {
     });
 
     return this.AuthService.sendCall(dto);
+  }
+
+  @Post('/reverse/call')
+  async submitReverseCall(
+    @Body('phoneNumber', PhoneNumberPipe) phoneNumber: string,
+    @Res({ passthrough: true }) res: unknown,
+  ) {
+    const response = await this.SmsRuService.createApplication(phoneNumber);
+
+    this.adapterHost.httpAdapter.setCookie(
+      res,
+      'token',
+      response.data.temporaryToken,
+      {
+        sameSite: 'strict',
+        httpOnly: true,
+        secure: true,
+        maxAge: Math.floor(
+          (response.data.expiresAt.getTime() - Date.now()) / 1000,
+        ),
+      },
+    );
+
+    const {
+      data: { temporaryToken, ...restData },
+      ...restResponse
+    } = response;
+
+    return {
+      ...restResponse,
+      data: restData,
+    };
+  }
+
+  @Get('/reverse/status')
+  async getReverseStatus() {}
+
+  @Post('/webhooks/smsru')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(NoFilesInterceptor())
+  postWebhooksSmsRu(@Body() dto: SmsRuWebhookDto) {
+    return this.SmsRuService.webhookProcessing(dto);
   }
 
   @Post('/code')
