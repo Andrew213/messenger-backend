@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Logger,
@@ -66,6 +67,7 @@ export class AuthController {
   }
 
   @Get('check')
+  @Header('Cache-Control', 'no-store')
   async verifyAndCreateSession(
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,

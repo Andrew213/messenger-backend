@@ -137,11 +137,16 @@ export class AuthService {
         );
       }
 
-      if (application.status === VerificationStatus.Pending) {
+      const active = application.expiresAt.getTime() > Date.now();
+      if (!active || application.status !== VerificationStatus.Verified) {
+        const pending =
+          active && application.status === VerificationStatus.Pending;
         return {
-          success: true,
+          success: true as const,
           data: {
-            status: VerificationStatus.Pending,
+            status: pending
+              ? VerificationStatus.Pending
+              : VerificationStatus.Expired,
           },
         };
       }
