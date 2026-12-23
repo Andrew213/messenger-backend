@@ -120,16 +120,19 @@ describe('Auth e2e test', () => {
     });
   });
 
-  it('GET /auth/reverse-call rejects a missing cookie', async () => {
-    await request(app.getHttpServer()).get('/auth/reverse-call').expect(404);
+  it('GET /auth/check rejects a missing cookie', async () => {
+    await request(app.getHttpServer()).get('/auth/check').expect(404);
   });
 
-  it('GET /auth/reverse-call keeps the application pending until confirmation', async () => {
+  it('GET /auth/check keeps the application pending until confirmation', async () => {
     const cookie = getTokenCookie(await startCall());
     await request(app.getHttpServer())
-      .get('/auth/reverse-call')
+      .get('/auth/check')
       .set('Cookie', cookie)
-      .expect(404);
+      .expect(200, {
+        success: true,
+        data: { status: VerificationStatus.Pending },
+      });
     expect(await applications.findOneBy({ check_id: checkId })).toMatchObject({
       status: VerificationStatus.Pending,
     });
@@ -154,12 +157,12 @@ describe('Auth e2e test', () => {
       .expect(200, '100');
 
     await request(server)
-      .get('/auth/reverse-call')
+      .get('/auth/check')
       .set('Cookie', 'token=unrelated')
       .expect(404);
 
     const response = await request(server)
-      .get('/auth/reverse-call')
+      .get('/auth/check')
       .set('Cookie', temporaryCookie)
       .expect(200);
 
@@ -170,7 +173,11 @@ describe('Auth e2e test', () => {
     });
     expect(response.body).toEqual({
       success: true,
-      data: { expiresAt: expect.any(String), user: { id: user.id } },
+      data: {
+        status: VerificationStatus.Verified,
+        expiresAt: expect.any(String),
+        user: { id: user.id },
+      },
     });
     await expect(
       serviceSession.checkSession(hashToken(sessionCookie)),
@@ -179,7 +186,7 @@ describe('Auth e2e test', () => {
     });
     expect(await applications.existsBy({ check_id: checkId })).toBe(false);
     await request(server)
-      .get('/auth/reverse-call')
+      .get('/auth/check')
       .set('Cookie', temporaryCookie)
       .expect(404);
   });
