@@ -5,3 +5,11 @@ export type SmsruCallResponse = {
   balance: number;
   cost: number;
 };
+
+export type SmsruReverseCallAddResponse = {
+  status: string;
+  status_code: number;
+  check_id: string;
+  call_phone: string;
+  call_phone_html: string;
+};
