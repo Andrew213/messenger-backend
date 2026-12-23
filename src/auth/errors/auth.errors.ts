@@ -12,9 +12,14 @@ export enum AuthErrorCode {
   OtpIncorrect = 'AUTH_OTP_INCORRECT',
   OtpMaxFailedAttempt = 'AUTH_OTP_MAX_ATTEMPTS',
   OtpBlockUntill = 'AUTH_OTP_BLOCK_UNTIL',
+  ApplicationNotFound = 'AUTH_APPLICATION_NOT_FOUND',
 }
 
 export const AUTH_ERROR_DEFINITIONS: Record<AuthErrorCode, ErrorDefinition> = {
+  [AuthErrorCode.ApplicationNotFound]: {
+    message: 'Auth application was not found',
+    status: HttpStatus.NOT_FOUND,
+  },
   [AuthErrorCode.OtpBlockUntill]: {
     message: 'OTP Blocked until',
     status: HttpStatus.UNPROCESSABLE_ENTITY,

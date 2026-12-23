@@ -38,13 +38,13 @@ export class SmsRuService {
     const now = Date.now();
 
     if (application) {
-      const dataExpired = application.expiresAt;
-      if (dataExpired.getTime() > now) {
-        const code = SmsRuErrorCode.CallExpired;
-        const definition = SMS_RU_ERROR_DEFINITION[code];
-        throw new AppException(code, definition);
-      }
-      if (application.status === VerificationStatus.Pending) {
+      const expiresAt = application.expiresAt;
+      if (
+        expiresAt.getTime() <= now ||
+        application.status === VerificationStatus.Expired
+      ) {
+        await this.CallVerificationRepository.delete(application.id);
+      } else if (application.status === VerificationStatus.Pending) {
         const code = SmsRuErrorCode.StillPending;
         const definition = SMS_RU_ERROR_DEFINITION[code];
         throw new AppException(code, definition);
@@ -72,7 +72,7 @@ export class SmsRuService {
       const temporaryTokenHash = createHash('sha256')
         .update(temporaryToken)
         .digest('hex');
-      const expiresAt = new Date(Date.now() + 11 * 60 * 1000);
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
       const newValues: DeepPartial<CallVerification> = {
         phoneNumber,

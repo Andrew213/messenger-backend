@@ -2,51 +2,54 @@ import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash } from 'crypto';
 import { NextFunction, Request } from 'express';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { DeepPartial, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { onTestFinished } from 'vitest';
 
 import { AuthModule } from '@/auth/auth.module.js';
-import { PhoneVerification } from '@/auth/entities/phone-verification.entity.js';
-import appConfig from '@/config/app.config.js';
+import { CallVerification } from '@/auth/entities/call-verification.entity.js';
+import { VerificationStatus } from '@/auth/types/verificationStatus.js';
 import { SessionService } from '@/sessions/session.service.js';
 import { User } from '@/users/entities/user.entity.js';
 
 import { TestDB } from './config/typeorm-test.config.js';
 
-const { smsru } = appConfig();
+const apiKey = vi.hoisted(() => {
+  vi.stubEnv('SMSRU_API_KEY', 'reverse-call-test-key');
+  return process.env.SMSRU_API_KEY!;
+});
 
 describe('Auth e2e test', () => {
   let app: INestApplication<App>;
 
-  const mockedCode = '1234';
   const mockedNumber = '+79999999993';
 
-  const otpHash = createHmac('sha256', smsru.otpSecret)
-    .update(`${mockedNumber}:${mockedCode}`)
-    .digest('hex');
-
-  let repositoryPhoneVerification: Repository<PhoneVerification>;
+  let applications: Repository<CallVerification>;
   let repositoryUser: Repository<User>;
   let serviceSession: SessionService;
 
   const fakeFetch = vi.fn();
 
-  beforeEach(async () => {
-    fakeFetch.mockReset();
-    await repositoryPhoneVerification.delete({ phoneNumber: mockedNumber });
+  const checkId = 'auth-e2e-check';
+  const callPhone = '+79999999994';
+  const callPhoneHtml = '+7 (999) 999-99-94';
 
-    fakeFetch.mockResolvedValue({
+  beforeEach(() => {
+    fakeFetch.mockReset();
+    fakeFetch.mockResolvedValueOnce({
+      ok: true,
       json: () =>
         Promise.resolve({
           status: 'OK',
-          code: mockedCode,
+          status_code: 100,
+          check_id: checkId,
+          call_phone: callPhone,
+          call_phone_html: callPhoneHtml,
         }),
-      ok: true,
     });
-
     vi.stubGlobal('fetch', fakeFetch);
   });
 
@@ -57,9 +60,7 @@ describe('Auth e2e test', () => {
 
     app = refModule.createNestApplication();
 
-    repositoryPhoneVerification = refModule.get(
-      getRepositoryToken(PhoneVerification),
-    );
+    applications = refModule.get(getRepositoryToken(CallVerification));
 
     repositoryUser = refModule.get(getRepositoryToken(User));
     serviceSession = refModule.get(SessionService);
@@ -73,70 +74,121 @@ describe('Auth e2e test', () => {
     await app.init();
   });
 
-  it('POST /auth/call should create OTP in phone verification', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/auth/call')
+  function getTokenCookie(response: request.Response) {
+    const cookies = response.headers['set-cookie'] as unknown as string[];
+    const cookie = cookies.find((value) => value.startsWith('token='));
+    expect(cookie).toMatch(/^token=[^;]+;/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Strict');
+    return cookie!.split(';')[0];
+  }
+
+  function hashToken(cookie: string) {
+    const token = decodeURIComponent(cookie.slice('token='.length));
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  async function startCall() {
+    onTestFinished(async () => {
+      await applications.delete({ check_id: checkId });
+    });
+    return request(app.getHttpServer())
+      .post('/auth/reverse-call')
       .send({ phoneNumber: mockedNumber })
       .expect(201);
+  }
 
-    const phoneVerification = await repositoryPhoneVerification.findOneByOrFail(
-      { phoneNumber: mockedNumber },
-    );
-
-    const expectedBuffer = Buffer.from(otpHash, 'hex');
-    const receivedBuffer = Buffer.from(phoneVerification.otpHash, 'hex');
-
-    expect(receivedBuffer).toHaveLength(expectedBuffer.length);
-    expect(timingSafeEqual(expectedBuffer, receivedBuffer)).toBe(true);
+  it('POST /auth/reverse-call creates a pending application and sets a temporary cookie', async () => {
+    const response = await startCall();
+    const cookie = getTokenCookie(response);
+    const application = await applications.findOneByOrFail({
+      check_id: checkId,
+    });
+    expect(application).toMatchObject({
+      phoneNumber: mockedNumber,
+      temporaryTokenHash: hashToken(cookie),
+      status: VerificationStatus.Pending,
+    });
     expect(response.body).toEqual({
       success: true,
       data: {
-        blockedUntil: null,
-        expiresAt: expect.any(String),
-        failedAttempts: 0,
-        resendAvailableAt: expect.any(String),
+        callPhone,
+        callPhoneHtml,
+        expiresAt: application.expiresAt.toISOString(),
       },
     });
   });
 
-  it('POST /auth/code should set token in cookie', async () => {
-    const expiresAt = new Date(Date.now() + 2 * 60 * 1000);
-    const mockedValues: DeepPartial<PhoneVerification> = {
-      phoneNumber: mockedNumber,
-      failedAttempts: 0,
-      blockedUntil: null,
-      otpHash,
-      resendAvailableAt: expiresAt,
-      expiresAt,
-      consumedAt: null,
-    };
-    await repositoryPhoneVerification.insert(mockedValues);
-
-    const response = await request(app.getHttpServer())
-      .post('/auth/code')
-      .send({ phoneNumber: mockedNumber, code: mockedCode })
-      .expect(200);
-
-    expect(response.headers['set-cookie']).toBeDefined();
-
-    const cookies = response.headers['set-cookie'] as unknown as string[];
-
-    const token = cookies.find((el) => el.startsWith('token='));
-
-    expect(token).toBeDefined();
-    expect(token).toContain('HttpOnly');
-    expect(token).toContain('Secure');
-    expect(token).toContain('SameSite=Strict');
-    expect(response.body).not.toHaveProperty(['data', 'token']);
+  it('GET /auth/reverse-call rejects a missing cookie', async () => {
+    await request(app.getHttpServer()).get('/auth/reverse-call').expect(404);
   });
 
-  it('POST /auth/logout should  return 204, clear cookie and delete active session', async () => {
-    const user = await repositoryUser.insert({
+  it('GET /auth/reverse-call keeps the application pending until confirmation', async () => {
+    const cookie = getTokenCookie(await startCall());
+    await request(app.getHttpServer())
+      .get('/auth/reverse-call')
+      .set('Cookie', cookie)
+      .expect(404);
+    expect(await applications.findOneBy({ check_id: checkId })).toMatchObject({
+      status: VerificationStatus.Pending,
+    });
+  });
+
+  it('exchanges the temporary cookie for a session exactly once after the SMS.ru webhook', async () => {
+    const temporaryCookie = getTokenCookie(await startCall());
+    const server = app.getHttpServer();
+    const data = ['callcheck_status\n' + checkId + '\n401'];
+    const hash = createHash('sha256')
+      .update(apiKey + data.join(''))
+      .digest('hex');
+    fakeFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({ status: 'OK', status_code: 100, check_status: 401 }),
+    });
+
+    await request(server)
+      .post('/auth/webhooks/smsru')
+      .send({ data, hash })
+      .expect(200, '100');
+
+    await request(server)
+      .get('/auth/reverse-call')
+      .set('Cookie', 'token=unrelated')
+      .expect(404);
+
+    const response = await request(server)
+      .get('/auth/reverse-call')
+      .set('Cookie', temporaryCookie)
+      .expect(200);
+
+    const sessionCookie = getTokenCookie(response);
+    expect(sessionCookie).not.toBe(temporaryCookie);
+    const user = await repositoryUser.findOneByOrFail({
       phoneNumber: mockedNumber,
     });
-    const session = await serviceSession.createSession(
-      user.generatedMaps[0].id,
-    );
+    expect(response.body).toEqual({
+      success: true,
+      data: { expiresAt: expect.any(String), user: { id: user.id } },
+    });
+    await expect(
+      serviceSession.checkSession(hashToken(sessionCookie)),
+    ).resolves.toMatchObject({
+      userId: user.id,
+    });
+    expect(await applications.existsBy({ check_id: checkId })).toBe(false);
+    await request(server)
+      .get('/auth/reverse-call')
+      .set('Cookie', temporaryCookie)
+      .expect(404);
+  });
+
+  it('POST /auth/logout should return 204, clear cookie and delete active session', async () => {
+    const user = await repositoryUser.save({
+      phoneNumber: mockedNumber,
+    });
+    const session = await serviceSession.createSession(user.id);
 
     const tokenHash = createHash('sha256').update(session.token).digest('hex');
 
@@ -154,10 +206,11 @@ describe('Auth e2e test', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     await repositoryUser.delete({ phoneNumber: mockedNumber });
-    await repositoryPhoneVerification.delete({ phoneNumber: mockedNumber });
   });
   afterAll(async () => {
+    vi.unstubAllEnvs();
     if (app) {
       await app.close();
     }

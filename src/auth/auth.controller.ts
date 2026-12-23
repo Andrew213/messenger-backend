@@ -4,8 +4,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Ip,
   Logger,
+  NotFoundException,
   Post,
   Req,
   Res,
@@ -19,13 +19,10 @@ import type { Request } from 'express';
 
 import { AuthService } from '@/auth/auth.service.js';
 import { SmsRuWebhookDto } from '@/auth/dto/sms-ru-webhook.dto.js';
-import { SubmitCallResponseDto } from '@/auth/dto/submit-call.dto.js';
-import { SubmitCodeDto } from '@/auth/dto/submit-code.dto.js';
-// import { SubmitCodeDto } from '@/auth/dto/submit-code.dto.js';
 import { PhoneNumberPipe } from '@/auth/pipes/phone-number.pipe.js';
 import { SmsRuService } from '@/auth/sms-ru.service.js';
+import { VerificationStatus } from '@/auth/types/verificationStatus.js';
 import { SessionGuard } from '@/sessions/guards/session.guard.js';
-import { AppSuccessResponse } from '@/types/app-response.types.js';
 
 @Controller('auth')
 export class AuthController {
@@ -35,24 +32,8 @@ export class AuthController {
     private readonly SmsRuService: SmsRuService,
   ) {}
   private readonly logger = new Logger(AuthService.name);
-  @Post('/call')
-  submitCall(
-    @Body('phoneNumber', PhoneNumberPipe) dto: string,
-    @Ip() ip: string,
-    @Req() req: Request,
-  ): Promise<AppSuccessResponse<SubmitCallResponseDto>> {
-    this.logger.debug('POST call ', dto);
-    console.log({
-      ip,
-      ips: req.ips,
-      remoteAddress: req.socket.remoteAddress,
-      forwardedFor: req.headers['x-forwarded-for'],
-    });
 
-    return this.AuthService.sendCall(dto);
-  }
-
-  @Post('/reverse/call')
+  @Post('/reverse-call')
   async submitReverseCall(
     @Body('phoneNumber', PhoneNumberPipe) phoneNumber: string,
     @Res({ passthrough: true }) res: unknown,
@@ -84,41 +65,50 @@ export class AuthController {
     };
   }
 
-  @Get('/reverse/status')
-  async getReverseStatus() {}
+  @Get('check')
+  async verifyAndCreateSession(
+    @Res({ passthrough: true }) res: Response,
+    @Req() req: Request,
+  ) {
+    const tmpToken = req.cookies.token;
+
+    if (!tmpToken) {
+      throw new NotFoundException('Cookie not found');
+    }
+    const response = await this.AuthService.verifyAndCreateSession(tmpToken);
+    if (
+      response.data.status === VerificationStatus.Verified &&
+      response.data.token
+    ) {
+      this.adapterHost.httpAdapter.setCookie(
+        res,
+        'token',
+        response.data.token,
+        {
+          sameSite: 'strict',
+          httpOnly: true,
+          maxAge: Math.floor(
+            (response.data.expiresAt.getTime() - Date.now()) / 1000,
+          ),
+          secure: true,
+        },
+      );
+
+      const {
+        data: { token, ...cleanData },
+        ...restResponse
+      } = response;
+
+      return { ...restResponse, data: cleanData };
+    }
+    return response;
+  }
 
   @Post('/webhooks/smsru')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(NoFilesInterceptor())
   postWebhooksSmsRu(@Body() dto: SmsRuWebhookDto) {
     return this.SmsRuService.webhookProcessing(dto);
-  }
-
-  @Post('/code')
-  @HttpCode(HttpStatus.OK)
-  async submitCode(
-    @Body() dto: SubmitCodeDto,
-    @Body('phoneNumber', PhoneNumberPipe) phoneNumber: string,
-    @Res({ passthrough: true }) res: unknown,
-  ) {
-    const response = await this.AuthService.sendCode({
-      phoneNumber,
-      code: dto.code,
-    });
-    this.adapterHost.httpAdapter.setCookie(res, 'token', response.data.token, {
-      sameSite: 'strict',
-      httpOnly: true,
-      maxAge: Math.floor(
-        (response.data.expiresAt.getTime() - Date.now()) / 1000,
-      ),
-      secure: true,
-    });
-    const {
-      data: { token, ...cleanData },
-      ...restResponse
-    } = response;
-
-    return { ...restResponse, data: cleanData };
   }
 
   @Post('logout')
